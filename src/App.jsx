@@ -111,11 +111,11 @@ export default function App() {
         <Route path="/pago/simulador" element={<PaymentSimulator />} />
 
         <Route path="/pedidos" element={panel(<OrdersPanel />)} />
-        <Route path="/inventario" element={panel(<Inventory />)} />
+        <Route path="/inventario" element={panel(<Inventory />, ADMIN_ROLES)} />
         <Route path="/medios-de-pago" element={panel(<PaymentProviders />, ADMIN_ROLES)} />
         <Route path="/rabbitmq" element={panel(<RabbitAdmin />, ADMIN_ROLES)} />
         <Route path="/kafka" element={panel(<KafkaAdmin />, ADMIN_ROLES)} />
-        <Route path="/analitica" element={panel(<Analytics />)} />
+        <Route path="/analitica" element={panel(<Analytics />, ADMIN_ROLES)} />
 
         <Route path="*" element={<PublicLayout><NotFound /></PublicLayout>} />
       </Routes>

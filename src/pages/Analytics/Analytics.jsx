@@ -15,7 +15,7 @@ const INTERVALO_MS = 3000;
 const hora = (iso) => new Date(iso).toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit' });
 const numero = (n) => new Intl.NumberFormat('es-CL').format(n || 0);
 
-// Personal (Operador y Administrador): ventas y stock en tiempo real, calculados por el microservicio
+// Solo Administrador: ventas y stock en tiempo real, calculados por el microservicio
 // analytics a partir de los tópicos Kafka farmaexpress.ventas y farmaexpress.stock.
 export default function Analytics() {
   const [tablero, setTablero] = useState(null);

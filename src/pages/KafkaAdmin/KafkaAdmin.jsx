@@ -3,6 +3,7 @@ import { ChevronRight, Lock, RefreshCw, Server, Trash2 } from 'lucide-react';
 import {
   agregarParticiones,
   cambiarConfig,
+  crearGrupo,
   crearTopico,
   eliminarGrupo,
   eliminarTopico,
@@ -18,6 +19,7 @@ import Skeleton from '../../components/Skeleton/Skeleton';
 import styles from './KafkaAdmin.module.css';
 
 const TOPICO_VACIO = { nombre: '', particiones: 3, replicas: 3, cleanup: 'delete', retencionHoras: '', minIsr: '2' };
+const GRUPO_VACIO = { grupo: '', topico: '', posicion: 'EARLIEST' };
 const numero = (n) => new Intl.NumberFormat('es-CL').format(n || 0);
 
 /** retention.ms legible: -1 = sin límite; si no, en días u horas. */
@@ -121,7 +123,7 @@ export default function KafkaAdmin() {
       <Topicos topicos={topicos} seleccionado={topicoSel} seleccionar={setTopicoSel} operar={operar} />
       {topicoSel && <DetalleTopico key={topicoSel} nombre={topicoSel} operar={operar} cerrar={() => setTopicoSel(null)} />}
 
-      <Grupos grupos={grupos} seleccionado={grupoSel} seleccionar={setGrupoSel} />
+      <Grupos grupos={grupos} topicos={topicos || []} seleccionado={grupoSel} seleccionar={setGrupoSel} operar={operar} />
       {grupoSel && <DetalleGrupo key={grupoSel} grupo={grupoSel} operar={operar} cerrar={() => setGrupoSel(null)} />}
     </div>
   );
@@ -365,7 +367,18 @@ function DetalleTopico({ nombre, operar, cerrar }) {
   );
 }
 
-function Grupos({ grupos, seleccionado, seleccionar }) {
+function Grupos({ grupos, topicos, seleccionado, seleccionar, operar }) {
+  const [form, setForm] = useState(GRUPO_VACIO);
+
+  const crear = async (e) => {
+    e.preventDefault();
+    const nuevo = { ...form, grupo: form.grupo.trim() };
+    if (await operar(() => crearGrupo(nuevo), `Consumer group "${nuevo.grupo}" creado sobre ${nuevo.topico}.`)) {
+      setForm(GRUPO_VACIO);
+      seleccionar(nuevo.grupo);
+    }
+  };
+
   return (
     <section className={styles.bloque} aria-labelledby="grupos-title">
       <h2 id="grupos-title">Consumer groups</h2>
@@ -373,6 +386,32 @@ function Grupos({ grupos, seleccionado, seleccionar }) {
         Cada grupo recibe todos los mensajes de sus tópicos; dentro del grupo, las particiones se reparten entre sus
         consumidores. El <strong>lag</strong> son los mensajes que el grupo aún no procesa.
       </p>
+      <form className={styles.form} onSubmit={crear}>
+        <input
+          className="input"
+          placeholder="Nombre (ej: auditoria-ventas)"
+          value={form.grupo}
+          onChange={(e) => setForm({ ...form, grupo: e.target.value })}
+          aria-label="Nombre del consumer group"
+        />
+        <label className={styles.campo}>
+          Tópico
+          <select className="input" required value={form.topico} onChange={(e) => setForm({ ...form, topico: e.target.value })}>
+            <option value="">Elige uno…</option>
+            {topicos.map((t) => (
+              <option key={t.nombre}>{t.nombre}</option>
+            ))}
+          </select>
+        </label>
+        <label className={styles.campo}>
+          Empieza a leer
+          <select className="input" value={form.posicion} onChange={(e) => setForm({ ...form, posicion: e.target.value })}>
+            <option value="EARLIEST">desde el inicio</option>
+            <option value="LATEST">solo lo nuevo</option>
+          </select>
+        </label>
+        <button className="btn btn-primary btn-sm">Crear grupo</button>
+      </form>
       {grupos.length === 0 ? (
         <p className={styles.secundario}>No hay consumer groups todavía.</p>
       ) : (

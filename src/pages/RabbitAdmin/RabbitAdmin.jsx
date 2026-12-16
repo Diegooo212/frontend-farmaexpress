@@ -175,8 +175,10 @@ function Colas({ colas, operar }) {
             <tbody>
               {colas.map((c) => (
                 <tr key={c.nombre}>
-                  <td className={styles.nombre}>
-                    {c.protegida && <Lock size={13} aria-label="del sistema" />} {c.nombre}
+                  <td>
+                    <span className={styles.nombre}>
+                      {c.protegida && <Lock size={13} aria-label="del sistema" />} {c.nombre}
+                    </span>
                   </td>
                   <td>{c.tipo}</td>
                   <td className={c.mensajes > 0 ? styles.pendientes : ''}>{c.mensajes}</td>

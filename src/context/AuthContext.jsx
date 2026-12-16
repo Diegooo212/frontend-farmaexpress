@@ -2,8 +2,8 @@ import { createContext, useContext, useEffect, useState } from 'react';
 import { useMsal } from '@azure/msal-react';
 import { InteractionStatus } from '@azure/msal-browser';
 import { getMe } from '../api/authApi';
-import { isAzureConfigured, loginRequest, signUpRequest } from '../auth/msalConfig';
-import { rolesDe } from '../utils/jwt';
+import { apiRequest, isAzureConfigured, loginRequest, signUpRequest } from '../auth/msalConfig';
+import { claimsDe, rolesDe, scopesDe } from '../utils/jwt';
 
 const AuthContext = createContext(null);
 
@@ -19,10 +19,29 @@ export function AuthContextProvider({ children }) {
   const account = instance.getActiveAccount() || accounts[0] || null;
   const claims = account?.idTokenClaims || {};
   const oid = claims.oid || account?.localAccountId || null;
+  const homeAccountId = account?.homeAccountId || null;
 
   // Perfil guardado en el BFF (se crea en el primer ingreso). Se asocia al oid para no mezclar cuentas.
   // "listo" indica que ya se consultó (con o sin éxito), para no dejar la app esperando si el BFF no responde.
   const [perfil, setPerfil] = useState({ oid: null, datos: null, listo: false });
+
+  // Claims del access token de la API: de ahí salen los App Roles ("roles") y los permisos ("scp").
+  const [acceso, setAcceso] = useState({ oid: null, claims: null });
+
+  useEffect(() => {
+    if (!homeAccountId || inProgress !== InteractionStatus.None) return;
+    let cancelled = false;
+    instance
+      .acquireTokenSilent({ ...apiRequest, account: instance.getAccount({ homeAccountId }) })
+      .then(({ accessToken }) => {
+        if (!cancelled) setAcceso({ oid, claims: claimsDe(accessToken) });
+      })
+      // Sin token (sesión vencida), httpClient vuelve a pedir el inicio de sesión en la primera llamada.
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [instance, homeAccountId, oid, inProgress]);
 
   useEffect(() => {
     if (!oid || inProgress !== InteractionStatus.None) return;
@@ -42,11 +61,10 @@ export function AuthContextProvider({ children }) {
 
   const datos = perfil.oid === oid ? perfil.datos : null;
   const perfilListo = perfil.oid === oid && perfil.listo;
-  // Con dos App Registrations (FarmaExpress Web para el login y FarmaExpress API con los App Roles), los roles
-  // vienen en el token de la API, no en el ID token del login. El BFF los lee de ese token y los devuelve en
-  // /auth/me: esa es la fuente. El ID token queda como respaldo (una sola app, o backend sin conexión).
-  const rolesBackend = rolesDe({ roles: datos?.roles });
-  const rolesToken = rolesBackend.length > 0 ? rolesBackend : rolesDe(claims);
+  const claimsApi = acceso.oid === oid ? acceso.claims : null;
+  // Los roles se leen del access token de la API (con dos App Registrations, el ID token del login no los trae).
+  // El backend vuelve a comprobarlos en cada petición; /auth/me y el ID token quedan como respaldo.
+  const rolesToken = [rolesDe(claimsApi), rolesDe({ roles: datos?.roles }), rolesDe(claims)].find((r) => r.length > 0) || [];
   const email =
     datos?.email || claims.email || (claims.preferred_username?.includes('@') ? claims.preferred_username : null) || null;
 
@@ -57,6 +75,8 @@ export function AuthContextProvider({ children }) {
         nombre: datos?.nombre || claims.name || account.name || email || 'Usuario',
         email,
         roles: rolesToken.length > 0 ? rolesToken : ['Cliente'],
+        // null mientras no se conocen; luego, por ejemplo, ['access_as_user'].
+        scopes: claimsApi ? scopesDe(claimsApi) : null,
       }
     : null;
 
@@ -81,9 +101,9 @@ export function AuthContextProvider({ children }) {
       value={{
         user,
         isAuthenticated: Boolean(account),
-        // Mientras MSAL procesa la vuelta desde Microsoft, o se consultan los roles en el BFF, los guards
+        // Mientras MSAL procesa la vuelta desde Microsoft, o no se conocen los roles (token o BFF), los guards
         // esperan en vez de redirigir (así un Admin no es enviado fuera del panel antes de saber su rol).
-        loading: inProgress !== InteractionStatus.None || (Boolean(oid) && !perfilListo),
+        loading: inProgress !== InteractionStatus.None || (Boolean(oid) && !claimsApi && !perfilListo),
         login,
         register,
         logout,

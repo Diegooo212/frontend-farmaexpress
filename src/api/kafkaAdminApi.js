@@ -16,6 +16,7 @@ export const agregarParticiones = (nombre, total) =>
 export const eliminarTopico = (nombre) => httpClient.delete(t(nombre));
 
 export const getGrupos = () => httpClient.get(`${BASE}/consumer-groups`).then((res) => res.data);
+export const crearGrupo = (grupo) => httpClient.post(`${BASE}/consumer-groups`, grupo).then((res) => res.data);
 export const getGrupo = (grupo) => httpClient.get(g(grupo)).then((res) => res.data);
 export const reiniciarOffsets = (grupo, topico, posicion) =>
   httpClient.post(`${g(grupo)}/reset-offsets`, { topico, posicion }).then((res) => res.data);

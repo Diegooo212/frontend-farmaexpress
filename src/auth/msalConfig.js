@@ -40,7 +40,8 @@ export const msalConfig = {
 };
 
 // Scope expuesto por la API en la App Registration ("Expose an API").
-export const apiScope = `api://${apiClientId}/access_as_user`;
+export const API_SCOPE = 'access_as_user';
+export const apiScope = `api://${apiClientId}/${API_SCOPE}`;
 
 // Inicio de sesión: identidad (openid, profile, email) + consentimiento para la API.
 export const loginRequest = {
