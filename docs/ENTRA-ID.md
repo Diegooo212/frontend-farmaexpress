@@ -1,25 +1,25 @@
 # Configuración de Microsoft Entra ID (IDaaS)
 
 > **Estado actual:** el tenant `diegotenant` es de **fuerza de trabajo** (*Workforce*). Inician sesión las cuentas
-> creadas por el administrador, con sus App Roles (`Administrador`, `Operador`, `Cliente`). El frontend usa
+> creadas por el administrador, con sus App Roles (`Admin`, `Operador`, `Cliente`). El frontend usa
 > `https://login.microsoftonline.com/<tenant>` y el botón "Crear cuenta" está oculto.
 > El **registro de cuentas nuevas** (secciones 1 y 3) requiere un tenant **External ID**; si se adopta, basta con
 > definir `VITE_AZURE_AUTHORITY=https://<tenant>.ciamlogin.com/<tenant>`, `VITE_AZURE_SIGNUP=true` en el frontend y
 > `AZURE_ISSUER` / `AZURE_JWKS_URI` con `ciamlogin.com` en el backend.
 
-FarmaExpress usa un **tenant externo de Microsoft Entra External ID** (CIAM).
+FarmaExpress usa un tenant de **Microsoft Entra ID** con dos App Registrations.
 
-- Los usuarios **crean su cuenta con correo y contraseña** desde el frontend mediante un *user flow*.
+- Las cuentas las crea el administrador del tenant, que también les asigna su rol.
 - Inician sesión con **OpenID Connect, Authorization Code + PKCE**, a través de MSAL.
 - El frontend usa el **access token** (JWT) para llamar al API Gateway.
 
-Portal: https://entra.microsoft.com, cambiando al directorio del tenant externo.
+Portal: https://entra.microsoft.com, en el directorio `diegotenant`.
 
 ## 1. Tenant (EP2, indicador 3)
 
 - *Overview* muestra el **Tenant ID** → `VITE_AZURE_TENANT_ID`.
-- El dominio de inicio de sesión es `https://<tenant-id>.ciamlogin.com/<tenant-id>`. El frontend lo arma solo desde el tenant ID.
-- **Usuarios registrados**: *Users → All users*. Ahí aparecen quienes se registraron desde FarmaExpress (columna *Creation type* = *Self-service sign-up*).
+- El inicio de sesión es `https://login.microsoftonline.com/<tenant-id>`. El frontend lo arma solo desde el tenant ID.
+- **Usuarios**: *Users → All users*.
 
 ## 2. Dos App Registrations: la API y el frontend (EP2, indicador 4)
 
@@ -40,7 +40,7 @@ FarmaExpress Web (SPA) ──pide un token para──► FarmaExpress API ──
 | **Overview** | *Application (client) ID* → `VITE_AZURE_API_CLIENT_ID` (frontend) y `AZURE_API_CLIENT_ID` (backend). **No cambia.** |
 | **Expose an API** | *Application ID URI* = `api://<client-id-api>`. Scope **`access_as_user`** (*Admins and users*, *Enabled*). |
 | **Expose an API → Authorized client applications** | **Add a client application** → pega el client ID de **FarmaExpress Web** y marca `access_as_user`. Así el login no pide consentimiento extra. |
-| **App roles** | `Administrador`, `Operador` y `Cliente` (*Users/Groups*). Los roles viajan en el token de la API, por eso quedan aquí. |
+| **App roles** | `Admin`, `Operador` y `Cliente` (*Users/Groups*). Los roles viajan en el token de la API, por eso quedan aquí. |
 | **Token configuration** | *Add optional claim* → **Access**: `email`. |
 | **Manifest** | `"requestedAccessTokenVersion": 2`. |
 | **Authentication** | Cuando la app del frontend funcione, puedes quitar de aquí la plataforma *Single-page application* (ya no inicia sesión nadie con esta app). |
@@ -61,12 +61,14 @@ FarmaExpress Web (SPA) ──pide un token para──► FarmaExpress API ──
 
 ### Asignar roles a usuarios
 
-*Enterprise applications → **FarmaExpress API** → Users and groups → Add user/group*, elige una persona y el rol (`Administrador`, `Operador` o `Cliente`). Los roles se asignan en la app de **la API**, no en la del frontend; las asignaciones que ya tienes siguen sirviendo.
+*Enterprise applications → **FarmaExpress API** → Users and groups → Add user/group*, elige una persona y el rol (`Admin`, `Operador` o `Cliente`). Los roles se asignan en la app de **la API**, no en la del frontend; las asignaciones que ya tienes siguen sirviendo.
 Quien no tiene rol asignado entra igual como **Cliente**.
 
-> Deja *Properties → Assignment required?* en **No**. Así cualquiera que se registre puede entrar como cliente.
+> Deja *Properties → Assignment required?* en **No**. Así cualquier cuenta del tenant puede entrar como cliente.
 
 ## 3. User flow de registro e inicio de sesión (EP2, indicador 5)
+
+> Solo aplica con un tenant **External ID**. El tenant actual no usa registro de cuentas nuevas.
 
 *External Identities → User flows → New user flow*:
 
@@ -95,7 +97,7 @@ Lo implementa MSAL (`@azure/msal-browser`) en `src/auth/msalConfig.js` y `src/co
    - **Access token:** para la API; `aud` = client id, `scp` = `access_as_user`, `roles`.
    - **Refresh token:** para renovar en silencio.
 5. **Llamadas a la API.** El **interceptor** (`src/api/httpClient.js`) pide el access token con `acquireTokenSilent` en cada llamada y lo envía como `Authorization: Bearer …`.
-6. **Guards.** Los **guards** (`src/components/ProtectedRoute`) exigen sesión y, en el panel de farmacia, el rol `Operador` o `Administrador` leído del claim `roles`.
+6. **Guards.** Los **guards** (`src/components/ProtectedRoute`) exigen sesión y, en el panel de farmacia, el rol `Operador` o `Admin` leído del claim `roles`.
 
 Para evidenciarlo en la demo:
 
